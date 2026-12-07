@@ -1642,36 +1642,13 @@
         if (!props.removeStroke) {
           marks.attr("stroke", "white").attr("stroke-width", 0.5).attr("stroke-opacity", 0.75);
         }
-        const total = selection.selectAll(".sszvis-rangeRuler__total").data([last(data)]).join("text").classed("sszvis-rangeRuler__total", true);
-        total.attr("x", d => {
-          const offset = props.flip(d) ? -10 : 10;
-          return crispX(d) + offset;
-        }).attr("y", props.top - 10).style("text-anchor", d => {
-          return props.flip(d) ? "end" : "start";
-        }).text(`Total ${formatNumber(props.total)}`);
-        const totalNode = total.node();
-        let totalContour = selection.select(".sszvis-rangeRuler__total-contour");
-        if (totalContour.empty()) {
-          if (totalNode) {
-            const clonedTotalNode = totalNode.cloneNode(true);
-            totalContour = d3.select(clonedTotalNode);
-            totalContour.classed("sszvis-rangeRuler__total-contour", true).classed("sszvis-rangeRuler__total", false);
-            const contourNode = totalContour.node();
-            if (contourNode && this instanceof Element) {
-              this.insertBefore(contourNode, totalNode);
-            }
-          }
-        } else {
-          totalContour.attr("x", d => {
-            const offset = props.flip(d) ? -10 : 10;
-            return crispX(d) + offset;
-          }).attr("y", props.top - 10).style("text-anchor", d => {
-            return props.flip(d) ? "end" : "start";
-          });
-        }
-        if (totalNode) {
-          totalContour.text(totalNode.textContent || "");
-        }
+        const lastDatum = last(data);
+        const totalData = props.total === undefined || lastDatum === undefined ? [] : [lastDatum];
+        const totalX = d => crispX(d) + (props.flip(d) ? -10 : 10);
+        const totalAnchor = d => props.flip(d) ? "end" : "start";
+        const totalText = `Total ${formatNumber(props.total)}`;
+        selection.selectAll(".sszvis-rangeRuler__total-contour").data(totalData).join("text").classed("sszvis-rangeRuler__total-contour", true).attr("x", totalX).attr("y", props.top - 10).style("text-anchor", totalAnchor).text(totalText);
+        const total = selection.selectAll(".sszvis-rangeRuler__total").data(totalData).join("text").classed("sszvis-rangeRuler__total", true).attr("x", totalX).attr("y", props.top - 10).style("text-anchor", totalAnchor).text(totalText);
         if (!props.removeStroke) {
           total.attr("stroke", "white").attr("stroke-width", 0.5).attr("stroke-opacity", 0.75);
         }
@@ -4505,20 +4482,18 @@
           const startDragging = () => {
             target.__dragging__ = true;
           };
-          const stopDragging = () => {
+          const stopDragging = emitEnd => {
             target.__dragging__ = false;
-            win.on("mousemove.sszvis-behavior-move", null);
+            win.on("mouseup.sszvis-behavior-move", null);
             doc.on("mouseout.sszvis-behavior-move", null);
-            if (target) event.apply("end", target, args);
+            if (emitEnd) event.apply("end", target, args);
           };
-          win.on("mouseup.sszvis-behavior-move", stopDragging);
-          doc.on("mouseout.sszvis-behavior-move", () => {
-            // toElement is a legacy, non-standard alias for relatedTarget and is not in
-            // the DOM types; read it reflectively rather than restating the event's type.
-            const legacyToElement = Reflect.get(args[0], "toElement");
-            const from = args[0].relatedTarget || (legacyToElement instanceof Element ? legacyToElement : null);
-            if (!from || from.nodeName === "HTML") {
-              stopDragging();
+          win.on("mouseup.sszvis-behavior-move", () => stopDragging(true));
+          doc.on("mouseout.sszvis-behavior-move", e => {
+            // Read the mouseout that fired, not the mousedown closed over above: on a mousedown Chromium reports the legacy `toElement` as the event's own target.
+            const to = e.relatedTarget;
+            if (!to || to instanceof Element && to.nodeName === "HTML") {
+              stopDragging(e.target !== target);
             }
           });
           startDragging();
@@ -13335,9 +13310,9 @@
      * renderers keep their props on the element they rendered into. So one instance can draw into two
      * layers, each reflecting its own data, but both layers' event targets are bound to the one
      * dispatch and share its handlers. Within a layer the handlers are rebound on each render rather
-     * than accumulating, and the binding is selectAll("[data-event-target]") scoped to the rendered
-     * group, so an anchored shape's own event targets are bound too, since it renders before the
-     * binding.
+     * than accumulating, and the binding covers only this component's own targets - the areas
+     * and the anchored shape's [data-event-target] elements, which are bound too since the shape renders
+     * before the binding. Another renderer's event targets in the same layer are left to it.
      *
      * See test/maps/choropleth.test.ts.
      *
@@ -13399,6 +13374,13 @@
      * ownGroup below, see issue #332 - so it is that group, not the paths, that follows the lake.
      */
     const ABOVE_THE_LAKE = `:scope > g.sszvis-map__highlight-group, :scope > [data-d3-selectgroup="${SHAPE_GROUP}"]`;
+    /**
+     * The event targets this component drew: the base layer's areas and whatever the anchored shape
+     * marked inside this component's own wrapper. Not every [data-event-target] in the map group, since
+     * another renderer drawn into the same layer - a geojson overlay, say - marks its own targets too
+     * and binds its own handlers to them; see issue #464.
+     */
+    const OWN_EVENT_TARGETS = `:scope > path.sszvis-map__area, :scope > [data-d3-selectgroup="${SHAPE_GROUP}"] [data-event-target]`;
     /**
      * The wrapper this component owns for the anchored shape, joined against the direct children of
      * the map group rather than searched for with selectGroup, which matches any descendant: an
@@ -13463,7 +13445,6 @@
         // withLake off is passed on as "no lake feature", which the overlay answers by removing the
         // paths and the definitions it drew - so it needs no wrapper group of this component's own.
         selection.call(lakeRenderer);
-        keepLakeBeneath(selection);
         selection.call(highlightRenderer);
         // An anchored shape is arbitrary caller markup this component cannot ask to clear itself, so
         // that one keeps its wrapper; see ownGroup and issue #250.
@@ -13474,11 +13455,13 @@
         } else {
           shapeGroup.selectAll("*").remove();
         }
+        // Run once after every layer the lake must stay beneath has been drawn
+        keepLakeBeneath(selection);
         // Event Binding
         // The entries this render bound to the areas, held by identity so an anchored shape's own
         // event targets cannot be mistaken for them.
         const entities = new Set(mergedData);
-        selection.selectAll("[data-event-target]")
+        selection.selectAll(OWN_EVENT_TARGETS)
         // d3 calls a listener with the event first and the bound datum second.
         .on("mouseover", function (_event, d) {
           event.call("over", this, entityDatum(d, entities));
