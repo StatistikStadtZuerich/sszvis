@@ -1,3 +1,19 @@
+## 3.5.3
+
+### Patch Changes
+
+- [#480](https://github.com/StatistikStadtZuerich/sszvis/pull/480) [`4680849`](https://github.com/StatistikStadtZuerich/sszvis/commit/468084973da4b010a2ff83b991c0ea2e24ff1c93) Thanks [@lloydrichards](https://github.com/lloydrichards)! - `sszvis.rangeRuler` draws its total label only when a `total` is set, and renders an empty dataset without throwing
+
+- [#482](https://github.com/StatistikStadtZuerich/sszvis/pull/482) [`7e2a5cf`](https://github.com/StatistikStadtZuerich/sszvis/commit/7e2a5cf0161251c2765630778ea5a8bb0e6b46e5) Thanks [@lloydrichards](https://github.com/lloydrichards)! - `sszvis.move` ends a drag when the pointer leaves the page with the button held, and no longer reports a second `end` for every click after a drag
+
+- [#477](https://github.com/StatistikStadtZuerich/sszvis/pull/477) [`7998f11`](https://github.com/StatistikStadtZuerich/sszvis/commit/7998f11695795917d493a60cf490990359aaee4b) Thanks [@lloydrichards](https://github.com/lloydrichards)! - `sszvis.choropleth` now keeps Lake Zurich beneath the highlight and the anchored shape by checking the layer order after all of them are drawn, so the order no longer depends on the order the layers are added
+
+- [#479](https://github.com/StatistikStadtZuerich/sszvis/pull/479) [`08d153c`](https://github.com/StatistikStadtZuerich/sszvis/commit/08d153c25f638e378ac9d5c1dce5f1bc6f3012d4) Thanks [@lloydrichards](https://github.com/lloydrichards)! - `sszvis.choropleth` binds its event handlers only to its own areas and anchored shape, so a geojson overlay drawn into the same layer keeps its handlers whichever component is called last
+
+- [#466](https://github.com/StatistikStadtZuerich/sszvis/pull/466) [`95cc3d2`](https://github.com/StatistikStadtZuerich/sszvis/commit/95cc3d2930ad220e12e45f849399178d663555c3) Thanks [@lloydrichards](https://github.com/lloydrichards)! - fix the inverted `darker()` and `brighter()` methods on qualitative colour scales: `darker()` returned brighter colours and `brighter()` returned darker ones. Both now also shift the fallback colour a key outside the domain gets, so `sszvis.scaleQual12().darker()(key)` darkens on a scale given no domain. Charts that highlight a hovered mark with `scale.darker()` now draw a genuinely darker highlight
+
+- [#478](https://github.com/StatistikStadtZuerich/sszvis/pull/478) [`cae3a41`](https://github.com/StatistikStadtZuerich/sszvis/commit/cae3a4106ff5e1c9b3ed5398d1e124439970bac3) Thanks [@lloydrichards](https://github.com/lloydrichards)! - `sszvis.move()` accepts a linear scale only for a numeric domain, so a chart that declares a `Date` or `string` domain and passes a linear scale is now a type error instead of a handler that receives numbers typed as dates or strings
+
 ## 3.5.2 (2026-09-18)
 
 - the SVG and raster map renderers write the fill, positioning and pointer events they depend on inline, so a chart shipped without `sszvis.css` draws outlines rather than filled shapes covering the map, and lets pointers through to the base layer
